@@ -1,0 +1,91 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# TypeScript
+*.tsbuildinfo
+
+# Cache
+.cache/
+.tmp/
+.temp/
+.eslintcache
+
+# NestJS CLI
+nest-cli.json.bak
+
+# Package manager
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+bun.lockb
+
+# Prisma
+prisma/dev.db
+prisma/dev.db-journal
+*.db
+*.sqlite
+
+# Testing
+jest-stare/
+junit.xml
+
+# Misc
+*.tgz
+*.local
+
+# Docker
+docker-compose.override.yml
+
+# Turbo
+.turbo/
+
+# Nx
+.nx/
+
+# Vercel
+.vercel/
+
+# Netlify
+.netlify/
+
+# Local SSL certificates
+*.pem
+*.key

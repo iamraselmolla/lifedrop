@@ -1,0 +1,453 @@
+// apps/api/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  DONOR
+  GUEST
+}
+
+enum DonorStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  INACTIVE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum BloodRequestPriority {
+  NORMAL
+  URGENT
+  EMERGENCY
+}
+
+enum BloodRequestStatus {
+  OPEN
+  ASSIGNED
+  COMPLETED
+  CANCELLED
+}
+
+enum DonationHistoryStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProjectStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  REGISTRATION_PENDING
+  REGISTRATION_APPROVED
+  REGISTRATION_REJECTED
+  NEW_BLOOD_REQUEST
+  REQUEST_ASSIGNED
+  DONATION_APPROVED
+  DONATION_REJECTED
+  DONATION_COMPLETED
+  PROJECT_CREATED
+  PROJECT_COMPLETED
+  CUSTOM
+}
+
+// ============================================================================
+// USER & AUTHENTICATION
+// ============================================================================
+
+model User {
+  id                String    @id @default(cuid())
+  email             String?   @unique
+  phone             String    @unique
+  password          String
+  role              UserRole  @default(DONOR)
+  isActive          Boolean   @default(true)
+  lastLogin         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  donor             Donor?
+  admin             Admin?
+  notifications     Notification[]
+  refreshTokens     RefreshToken[]
+  projectAssigned   Project[]       @relation("assignedPerson")
+  fundContributions FundCollection[]
+  donationHistories DonationHistory[] @relation("submittedBy")
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ============================================================================
+// DONOR & BLOOD DONATION
+// ============================================================================
+
+model Donor {
+  id                    String          @id @default(cuid())
+  userId                String          @unique
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Personal Info
+  firstName             String
+  lastName              String
+  dateOfBirth           DateTime
+  gender                Gender
+  profilePhoto          String?
+  
+  // Address
+  address               String
+  division              String
+  district              String
+  upazila               String
+  
+  // Medical Info
+  bloodGroup            BloodGroup
+  weight                Float           // in kg
+  hemoglobin            Float?          // g/dL
+  bloodPressure         String?         // e.g., "120/80"
+  
+  // Medical Conditions
+  isSmoker              Boolean         @default(false)
+  hasHepatitisB         Boolean         @default(false)
+  hasHepatitisC         Boolean         @default(false)
+  hasHIV                Boolean         @default(false)
+  hasDiabetes           Boolean         @default(false)
+  hasHeartDisease       Boolean         @default(false)
+  hasMalariaRecent      Boolean         @default(false)
+  
+  // Emergency Contact
+  emergencyContactName  String
+  emergencyContactPhone String
+  
+  // Donation Related
+  status                DonorStatus     @default(PENDING)
+  isAvailable           Boolean         @default(true)
+  lastDonationDate      DateTime?
+  nextEligibleDate      DateTime?
+  totalDonations        Int             @default(0)
+  donationBadge         String?         // e.g., "GOLD_DONOR"
+  
+  rejectionReason       String?
+  
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  
+  // Relations
+  donationHistories     DonationHistory[]
+  bloodRequestAssignments BloodRequestAssignment[]
+  socialContributions   UserSocialContribution[]
+
+  @@index([userId])
+  @@index([bloodGroup])
+  @@index([status])
+  @@index([district])
+  @@index([isAvailable])
+}
+
+// ============================================================================
+// BLOOD REQUESTS
+// ============================================================================
+
+model BloodRequest {
+  id                    String                     @id @default(cuid())
+  
+  // Patient Info
+  patientName           String
+  patientAge            Int
+  bloodGroup            BloodGroup
+  requiredBags          Int
+  
+  // Hospital & Location
+  hospital              String
+  address               String
+  district              String
+  
+  // Medical Info
+  disease               String
+  reason                String?
+  
+  // Contact
+  contactPersonName     String
+  contactPersonPhone    String
+  
+  // Request Details
+  priority              BloodRequestPriority  @default(NORMAL)
+  status                BloodRequestStatus    @default(OPEN)
+  requiredByDate        DateTime
+  prescription          String?               // file URL
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  // Relations
+  assignments           BloodRequestAssignment[]
+
+  @@index([bloodGroup])
+  @@index([priority])
+  @@index([status])
+  @@index([district])
+  @@index([requiredByDate])
+}
+
+model BloodRequestAssignment {
+  id                String        @id @default(cuid())
+  
+  bloodRequestId    String
+  bloodRequest      BloodRequest  @relation(fields: [bloodRequestId], references: [id], onDelete: Cascade)
+  
+  donorId           String
+  donor             Donor         @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  
+  assignedAt        DateTime      @default(now())
+  donatedAt         DateTime?
+  
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  
+  @@unique([bloodRequestId, donorId])
+  @@index([bloodRequestId])
+  @@index([donorId])
+  @@index([donatedAt])
+}
+
+// ============================================================================
+// DONATION HISTORY
+// ============================================================================
+
+model DonationHistory {
+  id                    String                  @id @default(cuid())
+  
+  donorId               String
+  donor                 Donor                   @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  
+  submittedById          String
+  submittedBy           User                    @relation("submittedBy", fields: [submittedById], references: [id])
+  
+  // Donation Details
+  patientName           String
+  hospital              String
+  bloodGroup            BloodGroup
+  units                 Int
+  donationDate          DateTime
+  
+  // Medical Info
+  disease               String?
+  reason                String?
+  
+  // Contact
+  contactPersonName     String
+  contactPersonPhone    String
+  
+  // Pre-Donation Vitals
+  hemoglobin            Float?
+  bloodPressure         String?
+  temperature           Float?
+  
+  // Status & Approval
+  status                DonationHistoryStatus   @default(PENDING)
+  approvedAt            DateTime?
+  approvedBy            String?
+  rejectionReason       String?
+  
+  // Media
+  donationPhotos        String[]                // file URLs
+  
+  // Notes
+  notes                 String?
+  
+  // Edit Lock
+  editableUntil         DateTime?               // 30 minutes after approval
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  
+  @@index([donorId])
+  @@index([status])
+  @@index([donationDate])
+  @@index([bloodGroup])
+}
+
+// ============================================================================
+// SOCIAL WELFARE PROJECTS
+// ============================================================================
+
+model Project {
+  id                    String            @id @default(cuid())
+  
+  title                 String
+  category              String
+  objective             String
+  coverImage            String?
+  
+  // Beneficiary
+  beneficiaryName       String
+  beneficiaryPhone      String?
+  
+  // Financial
+  targetAmount          Float
+  totalCollected        Float           @default(0)
+  remainingAmount       Float
+  totalContributors     Int             @default(0)
+  
+  // Assignment
+  assignedPersonId      String
+  assignedPerson        User            @relation("assignedPerson", fields: [assignedPersonId], references: [id])
+  
+  // Status
+  status                ProjectStatus   @default(ACTIVE)
+  startDate             DateTime
+  completionDate        DateTime?
+  completionDescription String?
+  completionPhotos      String[]        // file URLs
+  
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  
+  // Relations
+  fundCollections       FundCollection[]
+  socialContributions   UserSocialContribution[]
+
+  @@index([status])
+  @@index([assignedPersonId])
+  @@index([startDate])
+}
+
+model FundCollection {
+  id                String   @id @default(cuid())
+  
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  contributorPhone  String?
+  contributorName   String
+  amount            Float
+  contributionDate  DateTime
+  notes             String?
+  
+  collectedBy       String?  // User ID
+  user              User?    @relation(fields: [collectedBy], references: [id])
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([projectId])
+  @@index([contributionDate])
+}
+
+model UserSocialContribution {
+  id                    String   @id @default(cuid())
+  
+  donorId               String
+  donor                 Donor    @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  
+  projectId             String
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  contributedAmount     Float
+  contributionDate      DateTime
+  
+  @@unique([donorId, projectId])
+  @@index([donorId])
+  @@index([projectId])
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+model Notification {
+  id        String             @id @default(cuid())
+  
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?              // flexible payload
+  
+  isRead    Boolean            @default(false)
+  readAt    DateTime?
+  
+  createdAt DateTime           @default(now())
+  
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// FILE UPLOADS
+// ============================================================================
+
+model FileUpload {
+  id            String   @id @default(cuid())
+  
+  originalName  String
+  fileName      String
+  mimeType      String
+  size          Int      // bytes
+  url           String   // CloudStorage URL
+  
+  uploadedBy    String?  // User ID
+  
+  createdAt     DateTime @default(now())
+  
+  @@index([uploadedBy])
+}
